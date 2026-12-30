@@ -86,13 +86,27 @@ export function parseProcStat(text, pageSize = 4096) {
   };
 }
 
+// The kernel cuts process names at 15 bytes, and newer Node versions call their
+// main thread "MainThread". The command line knows better in both cases.
+export const vagueName = (comm) => comm === 'MainThread' || Buffer.byteLength(comm) >= 15;
+
+export function nameFromCmdline(comm, cmdline) {
+  const argv0 = cmdline.split('\0')[0];
+  const base = argv0.slice(argv0.lastIndexOf('/') + 1);
+  if (comm === 'MainThread') return cleanName(base.split(' ')[0]) || comm;
+  // Only trust it when it continues the short name: titles can be rewritten.
+  return base.startsWith(comm) ? cleanName(comm + base.slice(comm.length).split(' ')[0]) : comm;
+}
+
 function readLinux(pageSize) {
   const out = [];
   for (const entry of readdirSync('/proc')) {
     if (!/^\d+$/.test(entry)) continue;
     try {
       const p = parseProcStat(readFileSync(`/proc/${entry}/stat`, 'utf8'), pageSize);
-      if (p && p.ppid !== 2 && p.pid !== 2) out.push(p); // skip kernel threads
+      if (!p || p.ppid === 2 || p.pid === 2) continue; // kernel threads
+      if (vagueName(p.name)) p.name = nameFromCmdline(p.name, readFileSync(`/proc/${entry}/cmdline`, 'utf8'));
+      out.push(p);
     } catch {
       // exited between readdir and read
     }

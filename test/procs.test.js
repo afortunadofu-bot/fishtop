@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CpuTracker, cleanName, parseProcStat, parsePs, parsePsTime, parseWindows, protectedReason } from '../src/procs.js';
+import { CpuTracker, cleanName, nameFromCmdline, parseProcStat, parsePs, parsePsTime, parseWindows, protectedReason, vagueName } from '../src/procs.js';
 
 test('windows rows: strips .exe, skips idle and garbage', () => {
   const rows = parseWindows('0\t0\t999\t8192\t0\tSystem Idle Process\r\n412\t4\t1500\t1048576\t638\tchrome.exe\r\nbroken\r\n');
@@ -33,6 +33,16 @@ test('/proc stat: comm may contain spaces and parentheses', () => {
   assert.equal(p.cpuMs, 3000);
   assert.equal(p.start, '98765');
   assert.equal(p.mem, 256 * 4096);
+});
+
+test('linux: truncated and generic names are completed from the command line', () => {
+  assert.equal(vagueName('chrome'), false);
+  assert.equal(vagueName('hosted-compute-'), true);
+  assert.equal(nameFromCmdline('hosted-compute-', '/opt/hosted-compute-agent\0--verbose\0'), 'hosted-compute-agent');
+  assert.equal(nameFromCmdline('hosted-compute-', 'hosted-compute-agent --verbose'), 'hosted-compute-agent');
+  assert.equal(nameFromCmdline('MainThread', '/usr/local/bin/node\0server.js\0'), 'node');
+  assert.equal(nameFromCmdline('MainThread', ''), 'MainThread');
+  assert.equal(nameFromCmdline('systemd-resolve', '/usr/lib/other\0'), 'systemd-resolve');
 });
 
 test('process names cannot smuggle terminal escapes', () => {
