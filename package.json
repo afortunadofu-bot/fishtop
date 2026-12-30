@@ -1,0 +1,45 @@
+{
+  "name": "fishtop",
+  "version": "0.1.0",
+  "description": "htop, but your processes are fish. RAM is size, CPU is speed, and Chrome is a whale.",
+  "type": "module",
+  "bin": {
+    "fishtop": "bin/fishtop.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "README.zh-TW.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/fishtop.js",
+    "demo": "node bin/fishtop.js --demo",
+    "test": "node --test"
+  },
+  "keywords": [
+    "htop",
+    "top",
+    "process",
+    "monitor",
+    "aquarium",
+    "terminal",
+    "tui",
+    "cli",
+    "fish",
+    "fun"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/afortunadofu-bot/fishtop.git"
+  },
+  "homepage": "https://github.com/afortunadofu-bot/fishtop#readme",
+  "bugs": {
+    "url": "https://github.com/afortunadofu-bot/fishtop/issues"
+  }
+}
