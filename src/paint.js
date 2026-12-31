@@ -101,13 +101,13 @@ function dorsal(kind, u, v, t) {
   return u > 0.24 && u < 0.62 && -v < t + 0.28 * Math.sin((Math.PI * (u - 0.24)) / 0.38);
 }
 
-export function fishPixel(f, u, v) {
+// t: the profile at u, passed in when a whole column shares it.
+export function fishPixel(f, u, v, t = profile(f.kind, u)) {
   const dead = f.state === 'dead';
   const kind = f.kind;
   if (dead) v = -v; // belly up
   else v -= Math.sin(f.phase - u * 3) * 0.2 * u * u;
 
-  const t = profile(kind, u);
   const av = Math.abs(v);
 
   if (kind === 'skeleton') {
@@ -120,7 +120,7 @@ export function fishPixel(f, u, v) {
     return tail(kind, u, v) && u > 0.8 ? BONE : null;
   }
 
-  const pal = kind === 'shark' ? SHARK : kind === 'whale' ? WHALE : PALETTES[f.pattern](f.hue);
+  const pal = kind === 'shark' ? SHARK : kind === 'whale' ? WHALE : (f.palette ??= PALETTES[f.pattern](f.hue));
   let c = null;
   if (av <= t && t > 0) {
     c = v < -t * 0.45 ? pal.back : v > t * 0.42 ? pal.belly : pal.body;
@@ -147,11 +147,13 @@ function drawFish(cv, f, selected, waterAt) {
   const reach = Math.ceil(tall * 1.5);
   const x0 = Math.floor(f.x - half);
   const x1 = Math.ceil(f.x + half);
-  for (let y = Math.floor(f.y - reach); y <= f.y + reach; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const along = ((x - f.x) * f.dir) / half; // -1 tail .. 1 nose
-      if (along < -1 || along > 1) continue;
-      const c = fishPixel(f, (1 - along) / 2, (y - f.y) / tall);
+  for (let x = x0; x <= x1; x++) {
+    const along = ((x - f.x) * f.dir) / half; // -1 tail .. 1 nose
+    if (along < -1 || along > 1) continue;
+    const u = (1 - along) / 2;
+    const t = profile(f.kind, u);
+    for (let y = Math.floor(f.y - reach); y <= f.y + reach; y++) {
+      const c = fishPixel(f, u, (y - f.y) / tall, t);
       if (!c) continue;
       const lit = selected ? mix(c, [255, 255, 255], 0.25) : c;
       cv.set(x, y, f.fade < 1 ? mix(waterAt(y), lit, clamp(f.fade, 0, 1)) : lit);
@@ -172,27 +174,42 @@ function drawFish(cv, f, selected, waterAt) {
 const DEEP = [6, 26, 62];
 const SHALLOW = [26, 112, 158];
 const NIGHT = [9, 12, 24];
+const FOAM = [150, 214, 236];
+const SAND = [202, 176, 122];
+const SAND_DARK = [168, 142, 96];
 
 export function paint(cv, tank, { selected = null, labels = true, label = (f) => f.entry.name } = {}) {
   cv.text.clear();
   const top = tank.surface;
   const waterAt = (y) => mix(SHALLOW, DEEP, Math.pow(clamp((y - top) / (tank.floor - top), 0, 1), 0.7));
 
+  // This runs for every pixel of every frame, so whatever only depends on the
+  // row, the column or the diagonal is worked out once.
+  const wave = new Float64Array(cv.w);
+  const sand = new Float64Array(cv.w);
+  for (let x = 0; x < cv.w; x++) {
+    wave[x] = top + Math.sin(x * 0.22 + tank.t * 1.4) * 0.6 + Math.sin(x * 0.09 - tank.t) * 0.6;
+    sand[x] = tank.floor + Math.sin(x * 0.17) * 0.9;
+  }
+  // Slanted light shafts that fade with depth. x + 0.55y is a multiple of 1/20.
+  const lit = new Uint8Array(20 * cv.w + 11 * cv.h);
+  for (let i = 0; i < lit.length; i++) {
+    const d = i / 20;
+    lit[i] = Math.sin(d * 0.13 + tank.t * 0.18) + Math.sin(d * 0.051 - tank.t * 0.11) > 1.05 ? 1 : 0;
+  }
+  let i = 0;
   for (let y = 0; y < cv.h; y++) {
     const base = waterAt(y);
-    for (let x = 0; x < cv.w; x++) {
-      const wave = top + Math.sin(x * 0.22 + tank.t * 1.4) * 0.6 + Math.sin(x * 0.09 - tank.t) * 0.6;
+    const shaft = mix(base, [140, 214, 230], 0.16 * (1 - clamp((y - top) / (tank.floor - top), 0, 1)));
+    for (let x = 0; x < cv.w; x++, i += 3) {
       let c;
-      if (y < wave) c = NIGHT;
-      else if (y < wave + 1) c = [150, 214, 236];
-      else {
-        // slanted light shafts that fade with depth
-        const shaft = Math.sin((x + y * 0.55) * 0.13 + tank.t * 0.18) + Math.sin((x + y * 0.55) * 0.051 - tank.t * 0.11);
-        const depth = clamp((y - top) / (tank.floor - top), 0, 1);
-        c = shaft > 1.05 ? mix(base, [140, 214, 230], 0.16 * (1 - depth)) : base;
-      }
-      if (y >= tank.floor + Math.sin(x * 0.17) * 0.9) c = (x * 7 + y * 13) % 11 === 0 ? [168, 142, 96] : [202, 176, 122];
-      cv.set(x, y, c);
+      if (y >= sand[x]) c = (x * 7 + y * 13) % 11 === 0 ? SAND_DARK : SAND;
+      else if (y < wave[x]) c = NIGHT;
+      else if (y < wave[x] + 1) c = FOAM;
+      else c = lit[20 * x + 11 * y] ? shaft : base;
+      cv.px[i] = c[0];
+      cv.px[i + 1] = c[1];
+      cv.px[i + 2] = c[2];
     }
   }
 

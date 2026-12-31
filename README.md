@@ -54,6 +54,7 @@ Processes with the same name swim as one fish. Press Enter on it to dive in and 
 
 - An app's memory is the sum of its processes. Memory they share is counted more than once, as in most process monitors.
 - The tank only holds what fits. A bigger window shows more fish.
+- It costs something to watch: about 7% of one core on a Windows desktop, in a 120×35 window. Half of that is the drawing, and `--fps 6` makes it cheaper.
 - Linux reads `/proc`, macOS uses `ps`, Windows uses CIM through PowerShell. Developed on Windows 11. Linux and macOS are newer, so please open an issue if a fish looks wrong.
 - It needs Node 20+ and a terminal with 256 colours. True colour looks better.
 

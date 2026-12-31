@@ -25,19 +25,22 @@ const shade = (a, b) => [0, 1, 2].map((k) => (a[k] + b[k]) * 0.24);
 
 export function cellsOf(cv) {
   const cells = new Array(cv.cols * cv.rows);
+  const { px } = cv;
+  const at = (i) => ((px[i] & 0xfc) << 16) | ((px[i + 1] & 0xfc) << 8) | (px[i + 2] & 0xfc);
   for (let row = 0; row < cv.rows; row++) {
     for (let col = 0; col < cv.cols; col++) {
       const i = row * cv.cols + col;
-      const up = cv.get(col, row * 2);
-      const dn = cv.get(col, row * 2 + 1);
       const t = cv.text.get(i);
-      if (t && t.ch === '' && i > 0) {
+      if (!t) {
+        const up = (row * 2 * cv.cols + col) * 3;
+        cells[i] = { ch: '▀', fg: at(up), bg: at(up + cv.cols * 3) };
+        continue;
+      }
+      if (t.ch === '' && i > 0) {
         cells[i] = { ch: '', fg: cells[i - 1].fg, bg: cells[i - 1].bg };
         continue;
       }
-      cells[i] = t
-        ? { ch: t.ch, fg: quant(t.fg), bg: quant(t.bg || shade(up, dn)) }
-        : { ch: '▀', fg: quant(up), bg: quant(dn) };
+      cells[i] = { ch: t.ch, fg: quant(t.fg), bg: quant(t.bg || shade(cv.get(col, row * 2), cv.get(col, row * 2 + 1))) };
     }
   }
   return cells;
